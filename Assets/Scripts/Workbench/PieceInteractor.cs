@@ -58,13 +58,13 @@ public sealed class PieceInteractor : MonoBehaviour
 
     private void Update()
     {
-        if (puzzle == null || !puzzle.IsPlayable || !input.HasPointer)
+        if (puzzle == null || !input.HasPointer)
         {
             ClearInteraction();
             return;
         }
 
-        if (selectedPiece != null && !selectedPiece.CanGrab)
+        if (selectedPiece != null && (!puzzle.IsPlayable || !selectedPiece.CanGrab))
             SelectPiece(null);
 
         Camera camera = workbenchCamera.ViewCamera;
@@ -81,6 +81,12 @@ public sealed class PieceInteractor : MonoBehaviour
 
         if (middleHeld || selectedPiece == null)
             workbenchCamera.Orbit(middleHeld ? middleDrag.x : rightDrag.x);
+
+        if (!puzzle.IsPlayable)
+        {
+            SetHoveredPiece(null);
+            return;
+        }
 
         bool insideView = camera.pixelRect.Contains(pointer);
         if (insideView && (selectedPiece == null || selectPressed))

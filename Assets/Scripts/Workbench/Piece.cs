@@ -173,7 +173,6 @@ public sealed class Piece : MonoBehaviour
         if (!allowBoxSymmetry)
             return closest;
 
-        // A centered rectangular box looks identical after a half-turn around any of its axes.
         Quaternion current = transform.localRotation;
         float closestAngle = Quaternion.Angle(current, closest);
         foreach (Quaternion halfTurn in BoxHalfTurns)
@@ -212,7 +211,6 @@ public sealed class Piece : MonoBehaviour
 
     private void DisablePickingColliders()
     {
-        // The fixed base and fitted pieces must not hide a loose piece from the picking ray.
         foreach (Collider pieceCollider in pieceColliders)
         {
             if (pieceCollider != null && IsPickingCollider(pieceCollider))

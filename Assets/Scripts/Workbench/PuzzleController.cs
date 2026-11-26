@@ -51,7 +51,6 @@ public sealed class PuzzleController : MonoBehaviour
         if (!TryReadSolvedPieces(out Dictionary<string, Transform> targets))
             return;
 
-        // The scene supplies the starting arrangement. The prefab supplies only the solved poses.
         HashSet<string> matchedNames = new(StringComparer.Ordinal);
         Piece basePiece = null;
         int movableCount = 0;
@@ -64,7 +63,6 @@ public sealed class PuzzleController : MonoBehaviour
             bool hasPiece = child.TryGetComponent(out Piece piece);
             if (!Piece.HasGeometry(child))
             {
-                // Empty FBX helper nodes are not fragments. Explicit pieces must have geometry.
                 if (!isFixed && !hasPiece)
                     continue;
 
