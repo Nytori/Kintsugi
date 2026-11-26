@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 [DisallowMultipleComponent]
 public sealed class Piece : MonoBehaviour
@@ -17,11 +16,8 @@ public sealed class Piece : MonoBehaviour
     [SerializeField] private bool allowBoxSymmetry;
 
     private readonly List<HoverOverride> hoverOverrides = new();
-    private readonly List<Mesh> previewMeshes = new();
     private Renderer[] pieceRenderers;
     private Collider[] pieceColliders;
-    private Material previewMaterial;
-    private GameObject preview;
 
     internal PuzzleController Owner { get; private set; }
     public Vector3 TargetLocalPosition { get; private set; }
@@ -34,27 +30,39 @@ public sealed class Piece : MonoBehaviour
 
     internal static bool HasGeometry(Transform root)
     {
-        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>())
+        foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
         {
-            if (renderer.enabled && TryGetMeshBounds(renderer, out _))
+            if (renderer.enabled && IsActiveWithinRoot(renderer.transform, root) && TryGetMeshBounds(renderer, out _))
                 return true;
         }
 
-        foreach (Collider collider in root.GetComponentsInChildren<Collider>())
+        foreach (Collider collider in root.GetComponentsInChildren<Collider>(true))
         {
-            if (IsSolidCollider(collider))
+            if (IsSolidCollider(collider) && IsActiveWithinRoot(collider.transform, root))
                 return true;
         }
 
         return false;
     }
 
-    internal bool Initialize(PuzzleController owner, Material ghostMaterial, bool isFixed)
+    private static bool IsActiveWithinRoot(Transform node, Transform root)
+    {
+        for (Transform current = node; current != null; current = current.parent)
+        {
+            if (!current.gameObject.activeSelf)
+                return false;
+            if (current == root)
+                return true;
+        }
+
+        return false;
+    }
+
+    internal bool Initialize(PuzzleController owner, Transform solvedPiece, bool isFixed)
     {
         Owner = owner;
-        TargetLocalPosition = transform.localPosition;
-        TargetLocalRotation = transform.localRotation;
-        previewMaterial = ghostMaterial;
+        TargetLocalPosition = solvedPiece.localPosition;
+        TargetLocalRotation = solvedPiece.localRotation;
         pieceRenderers = GetComponentsInChildren<Renderer>();
         pieceColliders = GetComponentsInChildren<Collider>();
         if (isFixed)
@@ -182,28 +190,16 @@ public sealed class Piece : MonoBehaviour
         return closest;
     }
 
-    private void SetPreviewVisible(bool visible)
-    {
-        visible = visible && isActiveAndEnabled && previewMaterial != null;
-        if (visible && preview == null)
-            CreatePreview();
-
-        if (preview != null && preview.activeSelf != visible)
-            preview.SetActive(visible);
-    }
-
     internal void BeginSnap()
     {
         IsSnapping = true;
         SetHovered(false);
-        SetPreviewVisible(true);
         DisablePickingColliders();
     }
 
     internal void FinishSnap()
     {
         transform.SetLocalPositionAndRotation(TargetLocalPosition, TargetLocalRotation);
-        SetPreviewVisible(false);
         IsSnapped = true;
         IsSnapping = false;
     }
@@ -233,66 +229,6 @@ public sealed class Piece : MonoBehaviour
         && (collider is not MeshCollider meshCollider || meshCollider.sharedMesh != null);
 
     private static bool IsPickingLayer(int layer) => (Physics.DefaultRaycastLayers & (1 << layer)) != 0;
-
-    private void CreatePreview()
-    {
-        preview = new GameObject($"{name} Target Preview");
-        preview.SetActive(false);
-        preview.transform.SetParent(transform.parent, false);
-        preview.transform.SetLocalPositionAndRotation(TargetLocalPosition, TargetLocalRotation);
-        preview.transform.localScale = transform.localScale;
-
-        // Mirror the authored child transforms so nested meshes keep their exact offsets and scale.
-        Dictionary<Transform, Transform> previewNodes = new() { { transform, preview.transform } };
-        foreach (Renderer renderer in pieceRenderers)
-        {
-            if (!renderer.enabled || !renderer.gameObject.activeInHierarchy)
-                continue;
-
-            Mesh mesh = GetPreviewMesh(renderer);
-            if (mesh == null)
-                continue;
-
-            GameObject meshObject = new GameObject(renderer.name);
-            meshObject.transform.SetParent(GetPreviewNode(renderer.transform, previewNodes), false);
-            meshObject.AddComponent<MeshFilter>().sharedMesh = mesh;
-
-            MeshRenderer meshRenderer = meshObject.AddComponent<MeshRenderer>();
-            Material[] materials = new Material[mesh.subMeshCount];
-            for (int index = 0; index < materials.Length; index++)
-                materials[index] = previewMaterial;
-
-            meshRenderer.sharedMaterials = materials;
-            meshRenderer.shadowCastingMode = ShadowCastingMode.Off;
-            meshRenderer.receiveShadows = false;
-        }
-    }
-
-    private Mesh GetPreviewMesh(Renderer renderer)
-    {
-        if (renderer is SkinnedMeshRenderer skinned && skinned.sharedMesh != null)
-        {
-            Mesh mesh = new Mesh();
-            skinned.BakeMesh(mesh, false);
-            previewMeshes.Add(mesh);
-            return mesh;
-        }
-
-        return renderer.TryGetComponent(out MeshFilter filter) ? filter.sharedMesh : null;
-    }
-
-    private static Transform GetPreviewNode(Transform source, Dictionary<Transform, Transform> previewNodes)
-    {
-        if (previewNodes.TryGetValue(source, out Transform existing))
-            return existing;
-
-        Transform node = new GameObject(source.name).transform;
-        node.SetParent(GetPreviewNode(source.parent, previewNodes), false);
-        node.SetLocalPositionAndRotation(source.localPosition, source.localRotation);
-        node.localScale = source.localScale;
-        previewNodes.Add(source, node);
-        return node;
-    }
 
     private static bool TryGetMeshBounds(Renderer renderer, out Bounds bounds)
     {
@@ -325,16 +261,6 @@ public sealed class Piece : MonoBehaviour
     private void OnDisable()
     {
         SetHovered(false);
-        SetPreviewVisible(false);
-    }
-
-    private void OnDestroy()
-    {
-        if (preview != null)
-            Destroy(preview);
-
-        foreach (Mesh mesh in previewMeshes)
-            Destroy(mesh);
     }
 
     private readonly struct HoverOverride
