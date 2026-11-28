@@ -146,7 +146,7 @@ public sealed class PieceInteractor : MonoBehaviour
         if (selectedPiece == piece)
             return;
 
-        // Switching or dropping keeps the pose and stops motion before passing control.
+        // switching or dropping keeps the pose and stops motion before passing control
         if (selectedPiece != null && selectedPiece != hoveredPiece)
             selectedPiece.SetHovered(false);
         selectedPiece = piece;
@@ -210,7 +210,7 @@ public sealed class PieceInteractor : MonoBehaviour
         if (tableTop == null)
             return Vector3.zero;
 
-        // Constrain the real geometry, which can be offset from the pivot of an imported mesh.
+        // cnstrain the real geometry, which can be offset from the pivot of an imported mesh
         Transform table = tableTop.transform;
         Matrix4x4 worldToTable = table.worldToLocalMatrix;
         Vector3 center = worldToTable.MultiplyPoint3x4(bounds.center + offset);

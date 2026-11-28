@@ -885,9 +885,6 @@ MonoBehaviour:
   snapDistance: 0.25
   snapAngle: 25
   snapDuration: 0.4
-  previewMaterial: {fileID: 0}
-  completionMessage: {fileID: 1174739862}
-  disappearanceDuration: 3
 --- !u!4 &2122326546
 Transform:
   m_ObjectHideFlags: 0
