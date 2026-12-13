@@ -68,7 +68,14 @@ public sealed class PieceInteractor : MonoBehaviour
 
         if (workbenchCamera.IsFreeLooking)
         {
-            workbenchCamera.LookAround(input.LookDelta);
+            if (workbenchCamera.Player != null && workbenchCamera.Player.IsWalking)
+            {
+                Vector3 movement = input.Movement;
+                workbenchCamera.Player.Step(new Vector2(movement.x, movement.z), input.LookDelta, input.FineControlHeld);
+            }
+            else
+                workbenchCamera.LookAround(input.LookDelta);
+
             return;
         }
 

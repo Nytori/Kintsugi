@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8d5f2b0c3e704d1f9b4c6e8091234567, type: 3}
+  m_Name: SmariaRepairs
+  m_EditorClassIdentifier: Assembly-CSharp::RepairSequence
+  repairs:
+  - title: Afastamento da aldeia
+    lines:
+    - speaker: Smaria
+      text: "Tanta coisa ex\xF3tica. Afinal a senhora n\xE3o \xE9 aqui da vila?"
+      pieceIndex: 1
+      revealsMemory: 0
+    - speaker: Smaria
+      text: "Sou, nasci e cresci aqui, mas estive v\xE1rios anos fora."
+      pieceIndex: 2
+      revealsMemory: 0
+    - speaker: Protagonista
+      text: Quem me dera fazer algo semelhante.
+      pieceIndex: 3
+      revealsMemory: 0
+    - speaker: Smaria
+      text: Tem a vida toda pela frente ainda.
+      pieceIndex: 3
+      revealsMemory: 1
+    - speaker: Smaria
+      text: "Tem ainda muito tempo para explorar o mundo, o que quer fazer, as suas ambi\xE7\xF5es."
+      pieceIndex: 4
+      revealsMemory: 1
+    breaksAtEnd: 1
+  - title: O pincel
+    lines:
+    - speaker: Smaria
+      text: Onde encontrou este pincel?
+      pieceIndex: 1
+      revealsMemory: 0
+    - speaker: Protagonista
+      text: "\xC9 um pincel velho que tinha por casa. Julgava que as iniciais eram uma marca."
+      pieceIndex: 2
+      revealsMemory: 0
+    - speaker: Smaria
+      text: "J\xE1 vi esse pincel em algum lado."
+      pieceIndex: 3
+      revealsMemory: 1
+    breaksAtEnd: 0
+  - title: "A rela\xE7\xE3o"
+    lines:
+    - speaker: 
+      text: "As duas reconhecem-se. A frase fica por escrever: ado\xE7\xE3o, ou um casamento que aceitou a filha."
+      pieceIndex: 1
+      revealsMemory: 1
+    - speaker: 
+      text: "A pe\xE7a parte."
+      pieceIndex: 0
+      revealsMemory: 0
+    breaksAtEnd: 1

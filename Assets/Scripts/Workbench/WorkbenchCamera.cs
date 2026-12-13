@@ -7,9 +7,14 @@ public sealed class WorkbenchCamera : MonoBehaviour
     [SerializeField] private Transform orbitPivot;
     [SerializeField, Min(0f)] private float orbitSpeed = 0.22f;
     [SerializeField, Min(0f)] private float freeLookSpeed = 0.18f;
+    [SerializeField] private PlayerController player;
 
-    private Quaternion focusedRotation;
+    private Transform savedParent;
+    private Vector3 savedLocalPosition;
+    private Quaternion savedLocalRotation;
     private bool focusedOrthographic;
+    private float savedFieldOfView;
+    private bool poseSaved;
     private CursorLockMode previousCursorLock;
     private bool previousCursorVisibility;
     private float yaw;
@@ -17,6 +22,7 @@ public sealed class WorkbenchCamera : MonoBehaviour
 
     public Camera ViewCamera { get; private set; }
     public bool IsFreeLooking { get; private set; }
+    public PlayerController Player => player;
 
     private void Awake()
     {
@@ -40,21 +46,42 @@ public sealed class WorkbenchCamera : MonoBehaviour
         IsFreeLooking = freeLook;
         if (freeLook)
         {
-            focusedRotation = transform.rotation;
+            savedParent = transform.parent;
+            savedLocalPosition = transform.localPosition;
+            savedLocalRotation = transform.localRotation;
             focusedOrthographic = ViewCamera.orthographic;
+            savedFieldOfView = ViewCamera.fieldOfView;
+            poseSaved = true;
             previousCursorLock = Cursor.lockState;
             previousCursorVisibility = Cursor.visible;
 
-            yaw = transform.eulerAngles.y;
-            pitch = 0f;
-            transform.rotation = Quaternion.Euler(pitch, yaw, 0f);
             ViewCamera.orthographic = false;
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
+
+            if (player != null)
+                player.Begin(ViewCamera);
+            else
+            {
+                yaw = transform.eulerAngles.y;
+                pitch = 0f;
+                transform.rotation = Quaternion.Euler(pitch, yaw, 0f);
+            }
         }
         else
         {
-            transform.rotation = focusedRotation;
+            if (player != null)
+                player.End();
+
+            if (poseSaved)
+            {
+                transform.SetParent(savedParent, false);
+                transform.localPosition = savedLocalPosition;
+                transform.localRotation = savedLocalRotation;
+                ViewCamera.fieldOfView = savedFieldOfView;
+                poseSaved = false;
+            }
+
             ViewCamera.orthographic = focusedOrthographic;
             Cursor.lockState = previousCursorLock;
             Cursor.visible = previousCursorVisibility;
