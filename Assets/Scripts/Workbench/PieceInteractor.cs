@@ -10,6 +10,7 @@ public sealed class PieceInteractor : MonoBehaviour
     [SerializeField] private WorkbenchCamera workbenchCamera;
     [SerializeField] private BoxCollider tableTop;
     [SerializeField] private InputActionAsset inputActions;
+    [SerializeField] private bool allowFreeLook;
 
     [Header("Movement")]
     [SerializeField, Min(0f)] private float moveSpeed = 2.25f;
@@ -46,7 +47,7 @@ public sealed class PieceInteractor : MonoBehaviour
             if (inputActions == null)
                 throw new ArgumentException("Assign Workbench.inputactions in the Inspector.");
 
-            input ??= new WorkbenchInput(inputActions);
+            input ??= new WorkbenchInput(inputActions, allowFreeLook);
             input.Enable();
         }
         catch (ArgumentException error)
@@ -58,6 +59,19 @@ public sealed class PieceInteractor : MonoBehaviour
 
     private void Update()
     {
+        if (allowFreeLook && workbenchCamera.isActiveAndEnabled && input.FocusTogglePressed)
+        {
+            ClearInteraction();
+            workbenchCamera.SetFreeLook(!workbenchCamera.IsFreeLooking);
+            return;
+        }
+
+        if (workbenchCamera.IsFreeLooking)
+        {
+            workbenchCamera.LookAround(input.LookDelta);
+            return;
+        }
+
         if (puzzle == null || !input.HasPointer)
         {
             ClearInteraction();
@@ -259,12 +273,21 @@ public sealed class PieceInteractor : MonoBehaviour
     private void OnApplicationFocus(bool hasFocus)
     {
         if (!hasFocus)
+        {
+            workbenchCamera.SetFreeLook(false);
             ClearInteraction();
+        }
     }
 
     private void OnDisable()
     {
         input?.Disable();
+        workbenchCamera.SetFreeLook(false);
         ClearInteraction();
+    }
+
+    private void OnDestroy()
+    {
+        input?.Dispose();
     }
 }

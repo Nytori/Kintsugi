@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-internal sealed class WorkbenchInput
+internal sealed class WorkbenchInput : IDisposable
 {
     private readonly InputActionMap map;
     private readonly InputAction move;
@@ -15,6 +15,8 @@ internal sealed class WorkbenchInput
     private readonly InputAction select;
     private readonly InputAction rightDrag;
     private readonly InputAction cameraDrag;
+    private readonly InputAction focusToggle;
+    private readonly InputAction look;
 
     public bool HasPointer => pointerPosition.controls.Count > 0;
     public Vector2 PointerPosition => pointerPosition.ReadValue<Vector2>();
@@ -23,6 +25,8 @@ internal sealed class WorkbenchInput
     public bool CameraDragHeld => cameraDrag.IsPressed();
     public bool DropPressed => drop.WasPressedThisFrame();
     public bool FineControlHeld => fineControl.IsPressed();
+    public bool FocusTogglePressed => focusToggle.WasPressedThisFrame();
+    public Vector2 LookDelta => look.ReadValue<Vector2>();
 
     public Vector3 Movement
     {
@@ -42,10 +46,11 @@ internal sealed class WorkbenchInput
         }
     }
 
-    public WorkbenchInput(InputActionAsset asset)
+    public WorkbenchInput(InputActionAsset asset, bool allowFreeLook)
     {
-        map = asset.FindActionMap("Workbench")
+        InputActionMap sharedMap = asset.FindActionMap("Workbench")
             ?? throw new ArgumentException("The input asset must contain a Workbench action map.", nameof(asset));
+        map = allowFreeLook ? sharedMap.Clone() : sharedMap;
         move = map.FindAction("Move", true);
         lift = map.FindAction("Lift", true);
         turn = map.FindAction("Turn", true);
@@ -56,8 +61,21 @@ internal sealed class WorkbenchInput
         select = map.FindAction("Select", true);
         rightDrag = map.FindAction("RightDrag", true);
         cameraDrag = map.FindAction("CameraDrag", true);
+
+        if (allowFreeLook)
+        {
+            focusToggle = map.FindAction("FocusToggle", true);
+            look = map.FindAction("Look", true);
+            lift.ApplyBindingOverride("<Keyboard>/c", path: "<Keyboard>/e");
+        }
     }
 
     public void Enable() => map.Enable();
     public void Disable() => map.Disable();
+
+    public void Dispose()
+    {
+        if (map.asset == null)
+            map.Dispose();
+    }
 }
