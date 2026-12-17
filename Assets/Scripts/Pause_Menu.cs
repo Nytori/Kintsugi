@@ -45,16 +45,14 @@ public class Pause_Menu : MonoBehaviour
         isPaused = false;
     }
 
-    /*
     public void ToMainMenu()
     {
         Time.timeScale = 1.0f;
-        SceneManager.LoadScene("MainMenu");
+        SceneManager.LoadScene("Main_Menu");
     }
-
+    
     public void QuitGame()
     {
         Application.Quit();
     }
-    */
 }

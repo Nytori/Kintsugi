@@ -14,5 +14,11 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/WorkbenchVaso.unity
     guid: 334cb37f36720d44392446ac972ef664
+  - enabled: 1
+    path: Assets/Scenes/Main_Menu.unity
+    guid: 827a9bff7e8358b47816bdac40b74d96
+  - enabled: 1
+    path: Assets/Scenes/UI_Test.unity
+    guid: c52498c206cc6814eaf18f3f3d5181b0
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
