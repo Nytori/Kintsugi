@@ -15,7 +15,8 @@ public sealed class PlayerController : MonoBehaviour
     [SerializeField, Min(0.1f)] private float braking = 7f;
     [SerializeField, Range(0.1f, 1f)] private float fineMultiplier = 0.45f;
     [SerializeField, Min(0f)] private float bodyRadius = 0.55f;
-    [SerializeField, Min(1f)] private float roomLimit = 13.2f;
+    [SerializeField] private Vector3 roomMin = new Vector3(-2.05f, -1.5f, -4.25f);
+    [SerializeField] private Vector3 roomMax = new Vector3(3.2f, -1.5f, 4.45f);
 
     [Header("Head")]
     [SerializeField, Min(0.01f)] private float lookSpeed = 0.15f;
@@ -153,8 +154,8 @@ public sealed class PlayerController : MonoBehaviour
     {
         Vector3 position = transform.position;
         position.y = groundHeight;
-        position.x = Mathf.Clamp(position.x, -roomLimit, roomLimit);
-        position.z = Mathf.Clamp(position.z, -roomLimit, roomLimit);
+        position.x = Mathf.Clamp(position.x, roomMin.x, roomMax.x);
+        position.z = Mathf.Clamp(position.z, roomMin.z, roomMax.z);
         transform.position = position;
     }
 

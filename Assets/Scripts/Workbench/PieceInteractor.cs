@@ -13,17 +13,17 @@ public sealed class PieceInteractor : MonoBehaviour
     [SerializeField] private bool allowFreeLook;
 
     [Header("Movement")]
-    [SerializeField, Min(0f)] private float moveSpeed = 2.25f;
-    [SerializeField, Min(0.01f)] private float moveAcceleration = 14f;
-    [SerializeField, Min(0.01f)] private float moveDamping = 18f;
-    [SerializeField, Min(0f)] private float maxLiftHeight = 2.2f;
+    [SerializeField, Min(0f)] private float moveSpeed;
+    [SerializeField, Min(0.01f)] private float moveAcceleration;
+    [SerializeField, Min(0.01f)] private float moveDamping;
+    [SerializeField, Min(0f)] private float maxLiftHeight;
 
     [Header("Rotation")]
-    [SerializeField, Min(0f)] private float maxAngularSpeed = 95f;
-    [SerializeField, Min(0.01f)] private float rotationAcceleration = 440f;
-    [SerializeField, Min(0.01f)] private float rotationDamping = 500f;
-    [SerializeField, Min(0f)] private float mouseRotationSensitivity = 0.22f;
-    [SerializeField, Range(0.05f, 1f)] private float fineControlMultiplier = 0.25f;
+    [SerializeField, Min(0f)] private float maxAngularSpeed;
+    [SerializeField, Min(0.01f)] private float rotationAcceleration;
+    [SerializeField, Min(0.01f)] private float rotationDamping;
+    [SerializeField, Min(0f)] private float mouseRotationSensitivity;
+    [SerializeField, Range(0.05f, 1f)] private float fineControlMultiplier;
 
     private WorkbenchInput input;
     private Piece hoveredPiece;
