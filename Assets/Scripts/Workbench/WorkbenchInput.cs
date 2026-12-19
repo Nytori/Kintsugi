@@ -21,6 +21,7 @@ internal sealed class WorkbenchInput : IDisposable
     public bool HasPointer => pointerPosition.controls.Count > 0;
     public Vector2 PointerPosition => pointerPosition.ReadValue<Vector2>();
     public bool SelectPressed => select.WasPressedThisFrame();
+    public bool SelectHeld => select.IsPressed();
     public bool RightDragHeld => rightDrag.IsPressed();
     public bool CameraDragHeld => cameraDrag.IsPressed();
     public bool DropPressed => drop.WasPressedThisFrame();

@@ -39,6 +39,7 @@ public sealed class SequenceDirector : MonoBehaviour
         if (player == null || puzzle == null)
             return;
 
+        puzzle.OnRepairStarted += HideDialogue;
         puzzle.OnPieceSnapped += HandleSnap;
         puzzle.OnPuzzleCompleted += HandleCompleted;
     }
@@ -47,6 +48,7 @@ public sealed class SequenceDirector : MonoBehaviour
     {
         if (puzzle != null)
         {
+            puzzle.OnRepairStarted -= HideDialogue;
             puzzle.OnPieceSnapped -= HandleSnap;
             puzzle.OnPuzzleCompleted -= HandleCompleted;
         }
@@ -56,6 +58,9 @@ public sealed class SequenceDirector : MonoBehaviour
 
     private void HandleSnap(Piece _, int snappedCount, int totalPieces)
     {
+        if (memories != null)
+            memories.RevealMemory();
+
         Present(player.CueForPiece(snappedCount));
     }
 
@@ -86,9 +91,6 @@ public sealed class SequenceDirector : MonoBehaviour
 
     private void Present(RepairCue cue)
     {
-        if (cue.RevealsMemory && memories != null)
-            memories.RevealMemory();
-
         if (!cue.HasLines || dialoguePanel == null)
             return;
 

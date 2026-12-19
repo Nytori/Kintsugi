@@ -34,6 +34,9 @@ public sealed class PieceInteractor : MonoBehaviour
     private bool wasRightHeld;
     private bool wasMiddleHeld;
 
+    internal Camera ViewCamera => workbenchCamera.ViewCamera;
+    internal WorkbenchInput Controls => input;
+
     private void Awake()
     {
         if (workbenchCamera == null)
@@ -59,6 +62,12 @@ public sealed class PieceInteractor : MonoBehaviour
 
     private void Update()
     {
+        if (puzzle != null && puzzle.IsRepairing)
+        {
+            ClearInteraction();
+            return;
+        }
+
         if (allowFreeLook && workbenchCamera.isActiveAndEnabled && input.FocusTogglePressed)
         {
             ClearInteraction();

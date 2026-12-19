@@ -19,11 +19,18 @@ public sealed class PuzzleController : MonoBehaviour
     [SerializeField, Range(0f, 180f)] private float snapAngle = 25f;
     [SerializeField, Min(0f)] private float snapDuration = 0.4f;
 
+    [Header("Kintsugi")]
+    [SerializeField] private PieceInteractor interactor;
+    [SerializeField] private Material goldMaterial;
+    private GoldRepair gold;
+
+    public event Action OnRepairStarted;
     public event Action<Piece, int, int> OnPieceSnapped;
     public event Action OnPuzzleCompleted;
 
     public Transform TableSurface => tableSurface;
     public bool IsPlayable { get; private set; }
+    public bool IsRepairing { get; private set; }
     public int SnappedCount { get; private set; }
     public int TotalPieces { get; private set; }
 
@@ -133,6 +140,9 @@ public sealed class PuzzleController : MonoBehaviour
         if (basePiece != null)
             basePiece.FixInPlace();
 
+        if (goldMaterial != null && interactor != null)
+            gold = new GoldRepair(piecesRoot, interactor, goldMaterial);
+
         TotalPieces = movableCount;
         IsPlayable = true;
     }
@@ -164,7 +174,9 @@ public sealed class PuzzleController : MonoBehaviour
         if (!TryGetSnapRotation(piece, out Quaternion targetRotation))
             return false;
 
+        IsRepairing = true;
         piece.BeginSnap();
+        OnRepairStarted?.Invoke();
         StartCoroutine(AnimateSnap(piece, targetRotation));
         return true;
     }
@@ -172,7 +184,7 @@ public sealed class PuzzleController : MonoBehaviour
     private bool TryGetSnapRotation(Piece piece, out Quaternion targetRotation)
     {
         targetRotation = Quaternion.identity;
-        if (!IsPlayable || !OwnsPiece(piece) || !piece.CanGrab
+        if (!IsPlayable || IsRepairing || !OwnsPiece(piece) || !piece.CanGrab
             || (piece.transform.position - piece.TargetWorldPosition).sqrMagnitude > snapDistance * snapDistance)
             return false;
 
@@ -189,7 +201,10 @@ public sealed class PuzzleController : MonoBehaviour
         for (float elapsed = 0f; elapsed < snapDuration; elapsed += Time.deltaTime)
         {
             if (piece == null)
+            {
+                IsRepairing = false;
                 yield break;
+            }
 
             float progress = Mathf.SmoothStep(0f, 1f, elapsed / snapDuration);
             pieceTransform.SetLocalPositionAndRotation(
@@ -199,25 +214,30 @@ public sealed class PuzzleController : MonoBehaviour
         }
 
         if (piece == null)
+        {
+            IsRepairing = false;
             yield break;
+        }
 
         piece.FinishSnap();
+        if (gold != null)
+            yield return gold.Repair(piece);
+
+        IsRepairing = false;
         SnappedCount++;
         bool completed = SnappedCount == TotalPieces;
         if (completed)
             IsPlayable = false;
 
         Debug.Log($"Snapped {piece.name} ({SnappedCount}/{TotalPieces}).", this);
-        BeginGoldSeam(piece);
         OnPieceSnapped?.Invoke(piece, SnappedCount, TotalPieces);
 
         if (completed)
             OnPuzzleCompleted?.Invoke();
     }
 
-    private void BeginGoldSeam(Piece piece)
+    private void OnDestroy()
     {
-        // kintsugi gold-seam shader animation for this piece
+        gold?.Dispose();
     }
-
 }

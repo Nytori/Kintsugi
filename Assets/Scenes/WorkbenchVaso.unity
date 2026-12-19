@@ -2674,6 +2674,8 @@ MonoBehaviour:
   snapDistance: 0.08
   snapAngle: 25
   snapDuration: 0.4
+  interactor: {fileID: 999746225}
+  goldMaterial: {fileID: 2100000, guid: 5dd9cc69e253463419d84d4a5bb032d9, type: 2}
 --- !u!4 &2122326546
 Transform:
   m_ObjectHideFlags: 0

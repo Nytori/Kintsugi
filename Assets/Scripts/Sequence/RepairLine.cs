@@ -12,6 +12,6 @@ public struct RepairLine
     [Tooltip("Número da peça encaixada, a começar em 1. Zero espera pelo fim da reparação.")]
     public int pieceIndex;
 
-    [Tooltip("Esta fala abre a memória. Uma parede cai.")]
+    [Tooltip("Esta fala assinala uma memória da personagem.")]
     public bool revealsMemory;
 }
