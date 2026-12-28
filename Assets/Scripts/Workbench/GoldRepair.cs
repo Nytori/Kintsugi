@@ -10,12 +10,14 @@ internal sealed class GoldRepair
     private readonly VaseJoints joints;
     private readonly Transform root;
     private readonly GoldBrushHud hud;
-    private readonly List<Mesh> inlays = new();
+    private readonly List<GoldInlay> inlays = new();
     private readonly List<Renderer> hidden = new();
     private Camera camera;
     private Pose original;
     private bool focused;
     private GoldInlay inlay;
+
+    public Bounds SolvedBounds => joints.SolvedBounds;
 
     public GoldRepair(Transform root, PieceInteractor interactor, Material gold)
     {
@@ -38,8 +40,8 @@ internal sealed class GoldRepair
         camera = interactor.ViewCamera;
         original = new Pose(camera.transform.position, camera.transform.rotation);
         focused = true;
-        inlay = new GoldInlay(piece, edges, joints.Height * 0.0038f, gold);
-        inlays.Add(inlay.Mesh);
+        inlay = new GoldInlay(piece, edges, joints.Height, gold);
+        inlays.Add(inlay);
 
         // A loose fragment can be between the lens and the assembled vase.
         foreach (Piece loose in root.GetComponentsInChildren<Piece>())
@@ -56,6 +58,7 @@ internal sealed class GoldRepair
         }
 
         float painted = 0f;
+        Vector3 lastTouch = inlay.Samples[0].point;
         while (painted < inlay.Length * Completion)
         {
             Pose target = FrameNextSide(out float sectionLength);
@@ -74,19 +77,32 @@ internal sealed class GoldRepair
                 Vector2 pointer = input.PointerPosition;
                 bool pressed = input.SelectHeld && camera.pixelRect.Contains(pointer) && Time.timeScale > 0;
                 float radius = Mathf.Max(10f, camera.pixelHeight * 0.032f);
+                float nearest = radius * radius;
+                float depth = 0f;
                 bool onSeam = false, changed = false;
                 Vector2 from = dragging && !input.SelectPressed ? previous : pointer;
                 Vector2 stroke = pointer - from;
 
                 foreach (var sample in inlay.Samples)
                 {
-                    if (!sample.visible || sample.painted)
+                    if (!sample.visible)
                         continue;
 
                     // Project the same points that define the gold submesh. No collider, UV
                     // readback or independent cursor coordinate system is involved.
-                    Vector2 screen = camera.WorldToScreenPoint(sample.point);
-                    onSeam |= (screen - pointer).sqrMagnitude <= radius * radius;
+                    Vector3 projected = camera.WorldToScreenPoint(sample.point);
+                    Vector2 screen = projected;
+                    float distance = (screen - pointer).sqrMagnitude;
+                    if (pressed && distance <= nearest)
+                    {
+                        nearest = distance;
+                        lastTouch = sample.point;
+                        depth = projected.z;
+                    }
+                    if (sample.painted)
+                        continue;
+
+                    onSeam |= distance <= radius * radius;
                     float t = Mathf.Clamp01(Vector2.Dot(screen - from, stroke) / Mathf.Max(0.001f, stroke.sqrMagnitude));
                     if (pressed && (screen - (from + stroke * t)).sqrMagnitude <= radius * radius)
                     {
@@ -108,6 +124,12 @@ internal sealed class GoldRepair
                 }
                 if (changed)
                     inlay.Apply();
+                if (depth > 0f || dragging)
+                {
+                    // Match the falloff to the brush at the depth of the painted joint.
+                    float height = 2f * depth * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * 0.5f);
+                    inlay.SetGlow(lastTouch, height * radius / camera.pixelHeight);
+                }
                 hud.Show(pointer, radius, onSeam, pressed);
                 previous = pointer;
                 dragging = pressed;
@@ -115,6 +137,7 @@ internal sealed class GoldRepair
                 if (complete)
                     break;
             }
+            inlay.SetGlow(default, 0f);
             hud.Hide();
         }
 
@@ -122,8 +145,21 @@ internal sealed class GoldRepair
         foreach (var sample in inlay.Samples)
             sample.painted = true;
         inlay.Apply();
-        yield return new WaitForSeconds(0.35f);
-        yield return MoveCamera(original, 0.65f);
+
+        // One wave from the last stroke, shared by every repaired joint on this vase.
+        float furthest = 0f;
+        foreach (GoldInlay joint in inlays)
+            foreach (var sample in joint.Samples)
+                furthest = Mathf.Max(furthest, (sample.point - lastTouch).sqrMagnitude);
+        float width = joints.Height * 0.065f;
+        float reach = Mathf.Sqrt(furthest) + width;
+        yield return MoveCamera(original, 0.65f, 0.35f, progress =>
+        {
+            foreach (GoldInlay joint in inlays)
+                joint.SetGlow(lastTouch, width, reach * progress);
+        });
+        foreach (GoldInlay joint in inlays)
+            joint.ClearGlow();
         Restore();
     }
 
@@ -178,7 +214,7 @@ internal sealed class GoldRepair
         return Vector3.Dot(radial, view) > 0.58f && Vector3.Dot(view, sample.normal) > 0.3f;
     }
 
-    private IEnumerator MoveCamera(Pose target, float duration)
+    private IEnumerator MoveCamera(Pose target, float duration, float hold = 0f, System.Action<float> effect = null)
     {
         Transform lens = camera.transform;
         var start = new Pose(lens.position, lens.rotation);
@@ -186,9 +222,10 @@ internal sealed class GoldRepair
         // Interpolate around the vase so a turn to the far side cannot cut through it.
         Vector3 a = Quaternion.Inverse(start.rotation) * (start.position - center);
         Vector3 b = Quaternion.Inverse(target.rotation) * (target.position - center);
-        for (float elapsed = 0; elapsed < duration; elapsed += Time.deltaTime)
+        for (float elapsed = 0; elapsed < duration + hold; elapsed += Time.deltaTime)
         {
-            float t = Mathf.SmoothStep(0f, 1f, elapsed / duration);
+            effect?.Invoke(elapsed / (duration + hold));
+            float t = Mathf.SmoothStep(0f, 1f, (elapsed - hold) / duration);
             Quaternion rotation = Quaternion.Slerp(start.rotation, target.rotation, t);
             lens.SetPositionAndRotation(center + rotation * Vector3.Lerp(a, b, t), rotation);
             yield return null;
@@ -212,7 +249,10 @@ internal sealed class GoldRepair
     {
         Restore();
         hud.Dispose();
-        foreach (Mesh mesh in inlays)
-            Object.Destroy(mesh);
+        foreach (GoldInlay joint in inlays)
+        {
+            joint.ClearGlow();
+            Object.Destroy(joint.Mesh);
+        }
     }
 }

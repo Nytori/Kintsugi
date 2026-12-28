@@ -11,8 +11,10 @@ public sealed class PieceInteractor : MonoBehaviour
     [SerializeField] private BoxCollider tableTop;
     [SerializeField] private InputActionAsset inputActions;
     [SerializeField] private bool allowFreeLook;
+    [SerializeField] private Renderer workbenchMat;
 
     [Header("Movement")]
+    [SerializeField] private bool alignOnApproach;
     [SerializeField, Min(0f)] private float moveSpeed;
     [SerializeField, Min(0.01f)] private float moveAcceleration;
     [SerializeField, Min(0.01f)] private float moveDamping;
@@ -33,9 +35,63 @@ public sealed class PieceInteractor : MonoBehaviour
     private Vector2 previousPointerPosition;
     private bool wasRightHeld;
     private bool wasMiddleHeld;
+    private VesselPhoto photo;
+    private Piece[] fragments;
+    private readonly Vector4[] contacts = new Vector4[8];
+    private MaterialPropertyBlock matProperties;
+    private bool pressedPiece;
+    private bool dragging;
+    private Pose dragStart;
+    private Vector2 pressPoint;
+    private Vector3 localGrip;
+    private float gripDepth;
 
     internal Camera ViewCamera => workbenchCamera.ViewCamera;
     internal WorkbenchInput Controls => input;
+
+    internal void PrepareVessel(Transform root, Bounds solvedBounds)
+    {
+        fragments = root.GetComponentsInChildren<Piece>();
+        photo = new VesselPhoto(root.parent, fragments, solvedBounds, ViewCamera);
+        matProperties = new MaterialPropertyBlock();
+    }
+
+    private void LateUpdate()
+    {
+        bool show = puzzle != null && puzzle.IsPlayable && !puzzle.IsRepairing && !puzzle.IsViewingMemory
+            && !workbenchCamera.IsFreeLooking;
+        photo?.UpdateView(show, dragging ? Vector2.zero : input.PointerPosition);
+        if (workbenchMat != null && fragments != null)
+            UpdateMat();
+    }
+
+    private void UpdateMat()
+    {
+        int count = 0;
+        Vector3 center = workbenchMat.transform.position;
+        foreach (Piece piece in fragments)
+        {
+            if (piece == null || !piece.isActiveAndEnabled || (puzzle.IsRepairing && piece.CanGrab))
+                continue;
+
+            Bounds bounds = piece.GetWorldBounds();
+            float radius = Mathf.Max(bounds.extents.x, bounds.extents.z);
+            float height = Mathf.Max(0f, bounds.min.y - center.y);
+            if (height > 0.15f || radius <= 0f)
+                continue;
+
+            Vector3 offset = bounds.center - center;
+            contacts[count++] = new Vector4(offset.x, offset.z, radius + height * 0.35f,
+                1f - Mathf.SmoothStep(0f, 1f, height / 0.15f));
+            if (count == contacts.Length)
+                break;
+        }
+
+        matProperties.SetVectorArray("_Contacts", contacts);
+        matProperties.SetInteger("_Count", count);
+        matProperties.SetFloat("_Aligned", dragging && puzzle.IsNearTarget(selectedPiece) ? 1f : 0f);
+        workbenchMat.SetPropertyBlock(matProperties);
+    }
 
     private void Awake()
     {
@@ -62,7 +118,7 @@ public sealed class PieceInteractor : MonoBehaviour
 
     private void Update()
     {
-        if (puzzle != null && puzzle.IsRepairing)
+        if (puzzle != null && (puzzle.IsRepairing || puzzle.IsViewingMemory))
         {
             ClearInteraction();
             return;
@@ -88,7 +144,7 @@ public sealed class PieceInteractor : MonoBehaviour
             return;
         }
 
-        if (puzzle == null || !input.HasPointer)
+        if (puzzle == null || !input.HasPointer || Time.timeScale <= 0f)
         {
             ClearInteraction();
             return;
@@ -109,7 +165,7 @@ public sealed class PieceInteractor : MonoBehaviour
         wasRightHeld = rightHeld;
         wasMiddleHeld = middleHeld;
 
-        if (middleHeld || selectedPiece == null)
+        if (!pressedPiece && (middleHeld || selectedPiece == null))
             workbenchCamera.Orbit(middleHeld ? middleDrag.x : rightDrag.x);
 
         if (!puzzle.IsPlayable)
@@ -118,7 +174,7 @@ public sealed class PieceInteractor : MonoBehaviour
             return;
         }
 
-        bool insideView = camera.pixelRect.Contains(pointer);
+        bool insideView = camera.pixelRect.Contains(pointer) && !(photo?.Contains(pointer) ?? false);
         if (insideView && (selectedPiece == null || selectPressed))
             SetHoveredPiece(FindGrabbablePiece(camera.ScreenPointToRay(pointer)));
         else
@@ -130,7 +186,16 @@ public sealed class PieceInteractor : MonoBehaviour
                 rightDrag = Vector2.zero;
             SelectPiece(hoveredPiece);
             if (selectedPiece != null)
+            {
                 SetHoveredPiece(null);
+                pressedPiece = true;
+                pressPoint = pointer;
+                dragStart = new Pose(selectedPiece.transform.position, selectedPiece.transform.rotation);
+                gripDepth = camera.WorldToScreenPoint(dragStart.position).z;
+                Vector3 grip = camera.ScreenToWorldPoint(new Vector3(pointer.x, pointer.y, gripDepth));
+                localGrip = Quaternion.Inverse(dragStart.rotation) * (grip - dragStart.position);
+                linearVelocity = angularVelocity = Vector3.zero;
+            }
         }
 
         if (selectedPiece == null)
@@ -142,9 +207,51 @@ public sealed class PieceInteractor : MonoBehaviour
             return;
         }
 
-        UpdateSelectedPiece(camera.transform, middleHeld ? Vector2.zero : rightDrag);
-        if (puzzle.TrySnap(selectedPiece))
+        if (pressedPiece)
+        {
+            dragging |= (pointer - pressPoint).sqrMagnitude >= 16f;
+            if (dragging)
+            {
+                DragPiece(camera, pointer);
+                if (!input.SelectHeld)
+                {
+                    if (insideView && puzzle.TrySnap(selectedPiece))
+                        dragging = false;
+                    SelectPiece(null);
+                }
+                return;
+            }
+            pressedPiece = input.SelectHeld;
+            if (pressedPiece)
+                return;
+        }
+
+        if (UpdateSelectedPiece(camera.transform, middleHeld ? Vector2.zero : rightDrag) &&
+            puzzle.TrySnap(selectedPiece))
             SelectPiece(null);
+    }
+
+    private void DragPiece(Camera camera, Vector2 pointer)
+    {
+        // Rotate around the grip, even when the player grabs the tip of a long shard.
+        Quaternion orientation = alignOnApproach ? selectedPiece.TargetWorldRotation : dragStart.rotation;
+        Vector3 targetGrip = selectedPiece.TargetWorldPosition + orientation * localGrip;
+        Vector3 target = camera.WorldToScreenPoint(targetGrip);
+        Vector3 projected = camera.ScreenToWorldPoint(new Vector3(pointer.x, pointer.y, target.z));
+        float distance = Vector3.Distance(projected, targetGrip);
+        float radius = Mathf.Max(puzzle.SnapDistance, 0.001f);
+        float range = Mathf.Max(1f, Vector2.Distance(pressPoint, target));
+        float progress = 1f - Vector2.Distance(pointer, target) / range;
+        float approach = Mathf.SmoothStep(0f, 1f, progress * 1.35f);
+        Quaternion rotation = Quaternion.Slerp(dragStart.rotation, orientation, approach);
+        selectedPiece.transform.rotation = rotation;
+        float depth = Mathf.Lerp(gripDepth - radius, target.z, approach);
+        Vector3 destination = camera.ScreenToWorldPoint(new Vector3(pointer.x, pointer.y, depth))
+                              - rotation * localGrip;
+        float pull = 1f - Mathf.SmoothStep(0f, 1f, distance / radius);
+        destination = Vector3.Lerp(destination, selectedPiece.TargetWorldPosition, pull * 0.65f);
+        MoveWithinTable(destination - selectedPiece.transform.position);
+        selectedPiece.SetHovered(true, puzzle.IsNearTarget(selectedPiece));
     }
 
     private Piece FindGrabbablePiece(Ray ray)
@@ -176,7 +283,9 @@ public sealed class PieceInteractor : MonoBehaviour
         if (selectedPiece == piece)
             return;
 
-        // switching or dropping keeps the pose and stops motion before passing control
+        if (dragging && selectedPiece != null && selectedPiece.CanGrab)
+            selectedPiece.StartCoroutine(selectedPiece.ReturnTo(dragStart));
+        dragging = pressedPiece = false;
         if (selectedPiece != null && selectedPiece != hoveredPiece)
             selectedPiece.SetHovered(false);
         selectedPiece = piece;
@@ -187,11 +296,11 @@ public sealed class PieceInteractor : MonoBehaviour
         angularVelocity = Vector3.zero;
     }
 
-    private void UpdateSelectedPiece(Transform view, Vector2 rightDrag)
+    private bool UpdateSelectedPiece(Transform view, Vector2 rightDrag)
     {
         float deltaTime = Time.deltaTime;
         if (deltaTime <= 0f)
-            return;
+            return false;
 
         Transform surface = puzzle.TableSurface;
         Vector3 up = surface.up;
@@ -216,7 +325,7 @@ public sealed class PieceInteractor : MonoBehaviour
         Transform pieceTransform = selectedPiece.transform;
         float angularSpeed = angularVelocity.magnitude;
         if (angularSpeed == 0f && linearVelocity == Vector3.zero)
-            return;
+            return false;
 
         if (angularSpeed > 0f)
         {
@@ -224,13 +333,20 @@ public sealed class PieceInteractor : MonoBehaviour
             pieceTransform.rotation = step * pieceTransform.rotation;
         }
 
+        MoveWithinTable(linearVelocity * deltaTime);
+        return true;
+    }
+
+    private void MoveWithinTable(Vector3 offset)
+    {
+        Transform surface = puzzle.TableSurface;
+        Vector3 up = surface.up;
         Bounds bounds = selectedPiece.GetWorldBounds();
-        Vector3 offset = linearVelocity * deltaTime;
         float bottomHeight = Vector3.Dot(bounds.center - surface.position, up) - ProjectExtents(bounds.extents, up);
         float desiredHeight = bottomHeight + Vector3.Dot(offset, up);
         Vector3 heightCorrection = up * (Mathf.Clamp(desiredHeight, 0f, maxLiftHeight) - desiredHeight);
         Vector3 edgeCorrection = GetEdgeCorrection(bounds, offset, up);
-        pieceTransform.position += offset + heightCorrection + edgeCorrection;
+        selectedPiece.transform.position += offset + heightCorrection + edgeCorrection;
         RemoveBlockedVelocity(heightCorrection);
         RemoveBlockedVelocity(edgeCorrection);
     }
@@ -240,7 +356,7 @@ public sealed class PieceInteractor : MonoBehaviour
         if (tableTop == null)
             return Vector3.zero;
 
-        // cnstrain the real geometry, which can be offset from the pivot of an imported mesh
+        // Constrain the real geometry, which can be offset from the pivot of an imported mesh.
         Transform table = tableTop.transform;
         Matrix4x4 worldToTable = table.worldToLocalMatrix;
         Vector3 center = worldToTable.MultiplyPoint3x4(bounds.center + offset);
@@ -297,6 +413,7 @@ public sealed class PieceInteractor : MonoBehaviour
 
     private void OnDisable()
     {
+        photo?.UpdateView(false, Vector2.zero);
         input?.Disable();
         workbenchCamera.SetFreeLook(false);
         ClearInteraction();
@@ -304,6 +421,7 @@ public sealed class PieceInteractor : MonoBehaviour
 
     private void OnDestroy()
     {
+        photo?.Dispose();
         input?.Dispose();
     }
 }

@@ -18,6 +18,7 @@ public sealed class PuzzleController : MonoBehaviour
     [SerializeField, Min(0f)] private float snapDistance = 0.25f;
     [SerializeField, Range(0f, 180f)] private float snapAngle = 25f;
     [SerializeField, Min(0f)] private float snapDuration = 0.4f;
+    [SerializeField] private AudioClip snapSound;
 
     [Header("Kintsugi")]
     [SerializeField] private PieceInteractor interactor;
@@ -29,8 +30,10 @@ public sealed class PuzzleController : MonoBehaviour
     public event Action OnPuzzleCompleted;
 
     public Transform TableSurface => tableSurface;
+    internal float SnapDistance => snapDistance;
     public bool IsPlayable { get; private set; }
     public bool IsRepairing { get; private set; }
+    public bool IsViewingMemory { get; internal set; }
     public int SnappedCount { get; private set; }
     public int TotalPieces { get; private set; }
 
@@ -141,7 +144,11 @@ public sealed class PuzzleController : MonoBehaviour
             basePiece.FixInPlace();
 
         if (goldMaterial != null && interactor != null)
+        {
             gold = new GoldRepair(piecesRoot, interactor, goldMaterial);
+            if (gold.SolvedBounds.size.y > 0f)
+                interactor.PrepareVessel(piecesRoot, gold.SolvedBounds);
+        }
 
         TotalPieces = movableCount;
         IsPlayable = true;
@@ -176,6 +183,8 @@ public sealed class PuzzleController : MonoBehaviour
 
         IsRepairing = true;
         piece.BeginSnap();
+        if (snapSound != null)
+            AudioSource.PlayClipAtPoint(snapSound, piece.TargetWorldPosition, 0.7f);
         OnRepairStarted?.Invoke();
         StartCoroutine(AnimateSnap(piece, targetRotation));
         return true;
@@ -184,7 +193,7 @@ public sealed class PuzzleController : MonoBehaviour
     private bool TryGetSnapRotation(Piece piece, out Quaternion targetRotation)
     {
         targetRotation = Quaternion.identity;
-        if (!IsPlayable || IsRepairing || !OwnsPiece(piece) || !piece.CanGrab
+        if (!IsPlayable || IsRepairing || IsViewingMemory || !OwnsPiece(piece) || !piece.CanGrab
             || (piece.transform.position - piece.TargetWorldPosition).sqrMagnitude > snapDistance * snapDistance)
             return false;
 
@@ -233,7 +242,11 @@ public sealed class PuzzleController : MonoBehaviour
         OnPieceSnapped?.Invoke(piece, SnappedCount, TotalPieces);
 
         if (completed)
+        {
+            while (IsViewingMemory)
+                yield return null;
             OnPuzzleCompleted?.Invoke();
+        }
     }
 
     private void OnDestroy()

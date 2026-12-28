@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -6,6 +7,7 @@ public sealed class Piece : MonoBehaviour
 {
     private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorProperty = Shader.PropertyToID("_Color");
+    private static readonly int Highlight = Shader.PropertyToID("_Highlight");
     private static readonly Quaternion[] BoxHalfTurns =
     {
         Quaternion.AngleAxis(180f, Vector3.right),
@@ -18,6 +20,8 @@ public sealed class Piece : MonoBehaviour
     private readonly List<HoverOverride> hoverOverrides = new();
     private Renderer[] pieceRenderers;
     private Collider[] pieceColliders;
+    private bool readyToSnap;
+    private bool returning;
 
     internal PuzzleController Owner { get; private set; }
     public Vector3 TargetLocalPosition { get; private set; }
@@ -26,7 +30,7 @@ public sealed class Piece : MonoBehaviour
     public Quaternion TargetWorldRotation => transform.parent.rotation * TargetLocalRotation;
     public bool IsSnapping { get; private set; }
     public bool IsSnapped { get; private set; }
-    public bool CanGrab => isActiveAndEnabled && !IsSnapping && !IsSnapped;
+    public bool CanGrab => isActiveAndEnabled && !returning && !IsSnapping && !IsSnapped;
 
     internal static bool HasGeometry(Transform root)
     {
@@ -116,9 +120,9 @@ public sealed class Piece : MonoBehaviour
         return bounds;
     }
 
-    public void SetHovered(bool hovered)
+    public void SetHovered(bool hovered, bool aligned = false)
     {
-        if (!hovered)
+        if (!hovered || readyToSnap != aligned)
         {
             foreach (HoverOverride entry in hoverOverrides)
             {
@@ -127,10 +131,10 @@ public sealed class Piece : MonoBehaviour
             }
 
             hoverOverrides.Clear();
-            return;
+            readyToSnap = aligned;
         }
 
-        if (!CanGrab || hoverOverrides.Count > 0)
+        if (!hovered || !CanGrab || hoverOverrides.Count > 0)
             return;
 
         MaterialPropertyBlock highlight = new();
@@ -154,12 +158,17 @@ public sealed class Piece : MonoBehaviour
                 else
                     renderer.GetPropertyBlock(highlight, index);
 
-                Color color = highlight.HasColor(colorProperty)
-                    ? highlight.GetColor(colorProperty)
-                    : material.GetColor(colorProperty);
-                float gray = color.grayscale < 0.7f ? 1f : 0.45f;
-                Color tint = new Color(gray, gray, gray, color.a);
-                highlight.SetColor(colorProperty, Color.Lerp(color, tint, 0.25f));
+                if (material.HasProperty(Highlight))
+                    highlight.SetFloat(Highlight, aligned ? 2f : 1f);
+                else
+                {
+                    Color color = highlight.HasColor(colorProperty)
+                        ? highlight.GetColor(colorProperty)
+                        : material.GetColor(colorProperty);
+                    float gray = color.grayscale < 0.7f ? 1f : 0.45f;
+                    Color tint = aligned ? new Color(1f, 0.72f, 0.26f, color.a) : new Color(gray, gray, gray, color.a);
+                    highlight.SetColor(colorProperty, Color.Lerp(color, tint, 0.25f));
+                }
 
                 renderer.SetPropertyBlock(highlight, index);
                 hoverOverrides.Add(new HoverOverride(renderer, index, original.isEmpty ? null : original));
@@ -187,6 +196,22 @@ public sealed class Piece : MonoBehaviour
         }
 
         return closest;
+    }
+
+    internal IEnumerator ReturnTo(Pose start)
+    {
+        returning = true;
+        var current = new Pose(transform.position, transform.rotation);
+        const float duration = 0.22f;
+        for (float time = 0; time < duration; time += Time.deltaTime)
+        {
+            float t = Mathf.SmoothStep(0f, 1f, time / duration);
+            transform.SetPositionAndRotation(Vector3.Lerp(current.position, start.position, t),
+                Quaternion.Slerp(current.rotation, start.rotation, t));
+            yield return null;
+        }
+        transform.SetPositionAndRotation(start.position, start.rotation);
+        returning = false;
     }
 
     internal void BeginSnap()
@@ -258,6 +283,7 @@ public sealed class Piece : MonoBehaviour
 
     private void OnDisable()
     {
+        returning = false;
         SetHovered(false);
     }
 

@@ -197,7 +197,7 @@ public sealed class PlayerController : MonoBehaviour
         return true;
     }
 
-    private void SetBodyVisible(bool visible)
+    internal void SetBodyVisible(bool visible)
     {
         if (bodyRenderers == null)
             return;

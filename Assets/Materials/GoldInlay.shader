@@ -6,6 +6,13 @@ Shader "Kintsugi/Gold Inlay"
         _Urushi ("Lacquer", Color) = (0.32, 0.105, 0.047, 1)
         _GoldAmount ("Gold amount", Range(0, 1)) = 1
         _Polish ("Polish", Range(0, 1)) = 0.76
+        _BrushIntensity ("Brush glow", Range(0, 3)) = 1.35
+        _WaveIntensity ("Repair wave", Range(0, 3)) = 1.6
+        _GlintIntensity ("Glint intensity", Range(0, 1)) = 0.32
+        _Tiling ("Tiling (repeats per vase height)", Range(1, 12)) = 5
+        _Scroll ("Scroll speed", Range(-4, 4)) = 1.8
+        [HideInInspector] _Glow ("Glow origin and inverse width", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _WaveRadius ("Wave radius", Float) = 0
     }
 
     SubShader
@@ -26,6 +33,10 @@ Shader "Kintsugi/Gold Inlay"
                 half4 _Urushi;
                 half _GoldAmount;
                 half _Polish;
+                half _BrushIntensity, _WaveIntensity, _GlintIntensity;
+                float _Tiling, _Scroll;
+                float4 _Glow;
+                float _WaveRadius;
             CBUFFER_END
 
             struct Attributes
@@ -75,10 +86,24 @@ Shader "Kintsugi/Gold Inlay"
                 // keeps the foil legible when the camera turns away from the sun.
                 half3 r = reflect(-v, n);
                 half band = saturate(1.0h - abs(dot(r, half3(0.36h, 0.85h, 0.38h)) - 0.28h) * 2.6h);
-                half flecks = sin(i.uv.y * 11.0 + i.uv.x * 17.0) * sin(i.uv.y * 23.0 - i.uv.x * 9.0);
+                half flecks = sin(i.uv.y * 470.0 + i.uv.x * 17.0) * sin(i.uv.y * 920.0 - i.uv.x * 9.0);
                 half3 foil = _Gold.rgb * (0.43h + 0.48h * nl + 0.09h * flecks + 0.32h * r.y);
                 foil += lerp(_Gold.rgb, half3(1, 0.94h, 0.66h), 0.44h) *
                         (band * band * _Polish + 1.6h * specular * sun.color + 0.22h * (1.0h - nv));
+
+                // Distance along the seam is measured in vase heights. Suppress
+                // subpixel highlights when the player walks away from the table.
+                float phase = (i.uv.y - _Time.y * _Scroll * 0.04) * _Tiling;
+                half glint = pow(saturate(0.5 + 0.5 * cos(TWO_PI * phase)), 16.0);
+                half glow = glint * _GlintIntensity * (1 - smoothstep(0.08, 0.4, fwidth(phase)));
+                if (_WaveRadius < 0)
+                    glow = 0;
+                if (_Glow.w > 0)
+                {
+                    float d = abs(distance(i.positionWS, _Glow.xyz) - max(0, _WaveRadius)) * _Glow.w;
+                    glow += (1 - smoothstep(0, 1, d)) * (_WaveRadius < 0 ? _BrushIntensity : _WaveIntensity);
+                }
+                foil += glow * lerp(_Gold.rgb, half3(1, 0.94h, 0.66h), 0.74h);
 
                 half pulse = 0.5h + 0.5h * sin(_Time.y * 3.1h);
                 half3 lacquer = _Urushi.rgb * (0.58h + nl * 0.6h);

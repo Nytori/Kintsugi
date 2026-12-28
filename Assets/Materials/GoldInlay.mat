@@ -25,9 +25,16 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
+    - _BrushIntensity: 1.35
+    - _GlintIntensity: 0.32
     - _GoldAmount: 1
     - _Polish: 0.76
+    - _Scroll: 1.8
+    - _Tiling: 5
+    - _WaveIntensity: 1.6
+    - _WaveRadius: 0
     m_Colors:
+    - _Glow: {r: 0, g: 0, b: 0, a: 0}
     - _Gold: {r: 1, g: 0.73, b: 0.25999996, a: 1}
     - _Urushi: {r: 0.31999996, g: 0.10499997, b: 0.046999976, a: 1}
   m_BuildTextureStacks: []

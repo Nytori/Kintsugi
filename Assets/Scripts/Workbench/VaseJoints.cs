@@ -19,8 +19,9 @@ internal sealed class VaseJoints
     }
 
     private readonly Dictionary<Piece, Dictionary<Piece, List<Edge>>> joints = new();
-    public readonly float Height;
-    public readonly Vector3 Center;
+    public readonly Bounds SolvedBounds;
+    public float Height => SolvedBounds.size.y;
+    public Vector3 Center => SolvedBounds.center;
 
     public VaseJoints(Transform root)
     {
@@ -54,8 +55,7 @@ internal sealed class VaseJoints
             lips.Add(piece, FindLips(mesh, vertices));
         }
 
-        Height = bounds.size.y * root.TransformVector(Vector3.up).magnitude;
-        Center = root.TransformPoint(bounds.center);
+        SolvedBounds = new Bounds(root.TransformPoint(bounds.center), Vector3.Scale(bounds.size, root.lossyScale));
         float tolerance = bounds.size.y * 0.0007f;
         foreach (var (piece, candidates) in lips)
         {
