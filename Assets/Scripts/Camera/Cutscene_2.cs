@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public class Camera_Change_Test : MonoBehaviour
+public class Cutscene_2 : MonoBehaviour
 {
     public Unity.Cinemachine.CinemachineCamera cam1;
     public Unity.Cinemachine.CinemachineCamera cam2;
