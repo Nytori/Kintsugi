@@ -68,13 +68,13 @@ public sealed class FragmentReveal : MonoBehaviour
             for (float t = 0; t < fallDuration; t += Time.deltaTime)
             {
                 float fraction = t / fallDuration;
-                float angle = 90f * Mathf.SmoothStep(0f, 1f, fraction);
+                float angle = 180f * Mathf.SmoothStep(0f, 1f, fraction);
                 ApplyFall(wall, upright, origin, hingePoint, hingeAxis, angle);
                 vision?.Reveal(wallDown * fraction);
                 yield return null;
             }
 
-            ApplyFall(wall, upright, origin, hingePoint, hingeAxis, 90f);
+            ApplyFall(wall, upright, origin, hingePoint, hingeAxis, 180f);
             if (vision == null)
                 yield break;
 
